@@ -1,0 +1,162 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Tesla Coil Simulation – Electric Field</title>
+<style>
+  body { background:white; margin:0; font-family:Arial; }
+  #wrap { text-align:center; padding:10px; }
+  canvas { background:white; border:1px solid #ccc; }
+</style>
+</head>
+<body>
+
+<div id="wrap">
+<h2>Tesla Coil Demo — Electric Field + Bulb Glow</h2>
+<p>Drag the bulb. It glows and the electric field gets stronger when close.</p>
+
+<canvas id="sim" width="1000" height="500"></canvas><br>
+
+<label>Voltage:
+  <input type="range" id="volt" min="1" max="12" value="6" step="1">
+</label>
+<span id="showV">6 V</span>
+</div>
+
+<script>
+const cv = document.getElementById("sim");
+const cx = cv.getContext("2d");
+
+// Voltage
+let voltage = 6;
+document.getElementById("volt").oninput = e=>{
+  voltage = parseInt(e.target.value);
+  document.getElementById("showV").innerText = voltage + " V";
+};
+
+// Tesla coil geometry
+const coil = { x: 750, y: 300, topY: 120 };
+
+// Bulb
+let bulb = { x: 300, y: 260, r: 35, drag:false };
+
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+
+// Drag Controls
+cv.onmousedown = e=>{
+  let r = cv.getBoundingClientRect();
+  let mx = e.clientX - r.left;
+  let my = e.clientY - r.top;
+  if(dist({x:mx,y:my}, bulb) < bulb.r) bulb.drag = true;
+};
+cv.onmouseup = ()=> bulb.drag=false;
+cv.onmousemove = e=>{
+  if(!bulb.drag) return;
+  let r = cv.getBoundingClientRect();
+  bulb.x = e.clientX - r.left;
+  bulb.y = e.clientY - r.top;
+};
+
+// Brightness calculation
+function getBrightness(){
+  let d = dist(bulb, {x:coil.x, y:coil.topY});
+  let maxDist = 350;
+  let b = Math.max(0, 1 - d/maxDist);
+  b = Math.pow(b, 2.2); // smooth glow curve
+  return b * (voltage/12);
+}
+
+// Draw Electric Field Lines
+let tick = 0;
+function drawElectricField(intensity){
+  let lines = 18 + Math.floor(intensity * 30); // more lines = stronger field
+
+  for(let i=0; i<lines; i++){
+    let angle = (i / lines) * Math.PI*2 + tick*0.01;
+    let innerR = 40;
+    let outerR = 130 + intensity*100; // field size expands with strength
+
+    let x1 = coil.x + Math.cos(angle)*innerR;
+    let y1 = coil.topY + Math.sin(angle)*innerR;
+
+    let x2 = coil.x + Math.cos(angle)*outerR;
+    let y2 = coil.topY + Math.sin(angle)*outerR;
+
+    cx.beginPath();
+    cx.moveTo(x1, y1);
+    cx.lineTo(x2, y2);
+    cx.strokeStyle = `rgba(0,130,255,${0.25 + intensity*0.5})`;
+    cx.lineWidth = 1 + intensity*1.5;
+    cx.stroke();
+  }
+
+  tick++;
+}
+
+// Drawing loop
+function draw(){
+  cx.clearRect(0,0,1000,500);
+
+  let brightness = getBrightness();
+
+  // Coil body
+  cx.fillStyle="#b87333";
+  cx.fillRect(coil.x-25, coil.y-180, 50, 180);
+
+  // Top terminal
+  cx.beginPath();
+  cx.arc(coil.x, coil.topY, 35, 0, Math.PI*2);
+  cx.fillStyle="#ccc";
+  cx.fill();
+  cx.stroke();
+
+  // Electric Field (visible waves)
+  drawElectricField(brightness);
+
+  // Bulb glow
+  if(brightness > 0){
+    let glow = cx.createRadialGradient(bulb.x, bulb.y, 5, bulb.x, bulb.y, 160);
+    glow.addColorStop(0, `rgba(255,255,200,${brightness*1.3})`);
+    glow.addColorStop(1, "rgba(255,255,200,0)");
+    cx.fillStyle = glow;
+    cx.beginPath();
+    cx.arc(bulb.x, bulb.y, 160, 0, Math.PI*2);
+    cx.fill();
+  }
+
+  // Bulb
+  cx.beginPath();
+  cx.arc(bulb.x, bulb.y, bulb.r, 0, Math.PI*2);
+  cx.fillStyle="white";
+  cx.fill();
+  cx.stroke();
+
+  // Filament
+  cx.beginPath();
+  cx.arc(bulb.x, bulb.y, 10, 0, Math.PI*2);
+  cx.fillStyle=`rgba(255,200,50,${brightness*2})`;
+  cx.fill();
+
+  // Sparks when extremely close
+  if(brightness > 0.7){
+    for(let i=0;i<8;i++){
+      cx.beginPath();
+      cx.moveTo(coil.x, coil.topY);
+      cx.lineTo(
+        bulb.x + (Math.random()-0.5)*40,
+        bulb.y + (Math.random()-0.5)*40
+      );
+      cx.strokeStyle=`rgba(255,180,60,${brightness})`;
+      cx.lineWidth=2;
+      cx.stroke();
+    }
+  }
+
+  requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+
+</body>
+</html>
